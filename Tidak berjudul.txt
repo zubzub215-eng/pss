@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Taekwondo Scoreboard Real-Time</title>
+<style>
+  body { font-family: Arial; text-align:center; background:#f0f0f0; }
+  .scoreboard { display:flex; justify-content:space-around; margin-top:20px; }
+  .player { padding:20px; border-radius:15px; width:40%; color:#fff; }
+  .player.red { background:red; border:3px solid darkred; }
+  .player.blue { background:blue; border:3px solid darkblue; }
+  .score { font-size:50px; margin:20px 0; }
+  .round { font-size:30px; margin:20px 0; }
+  .timer { font-size:40px; margin:20px 0; }
+  .side-selection { margin-top: 20px; }
+  button { padding: 10px 20px; font-size: 20px; margin: 0 10px; cursor:pointer; }
+</style>
+</head>
+<body>
+
+<h1>Taekwondo Scoreboard</h1>
+
+<div class="side-selection" id="sideSelection">
+  <h2>Pilih Sisi Anda</h2>
+  <button onclick="chooseSide('red')">Merah</button>
+  <button onclick="chooseSide('blue')">Biru</button>
+</div>
+
+<div class="round">Round: <span id="round">1</span></div>
+<div class="timer">Time: <span id="time">03:00</span></div>
+
+<div class="scoreboard">
+  <div class="player red">
+    <h2>Merah</h2>
+    <div class="score" id="scoreRed">0</div>
+  </div>
+  <div class="player blue">
+    <h2>Biru</h2>
+    <div class="score" id="scoreBlue">0</div>
+  </div>
+</div>
+
+<audio id="pointRedSound" src="https://www.soundjay.com/buttons/sounds/button-09.mp3"></audio>
+<audio id="pointBlueSound" src="https://www.soundjay.com/buttons/sounds/button-10.mp3"></audio>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+<script>
+  // ====== Firebase config ======
+  const firebaseConfig = {
+    apiKey: "API_KEY_HERE",
+    authDomain: "PROJECT_ID.firebaseapp.com",
+    databaseURL: "https://PROJECT_ID.firebaseio.com", // pastikan ini URL Firebase Realtime DB-mu
+    projectId: "PROJECT_ID",
+    storageBucket: "PROJECT_ID.appspot.com",
+    messagingSenderId: "SENDER_ID",
+    appId: "APP_ID"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  // ====== Variabel Game ======
+  let scoreRed = 0;
+  let scoreBlue = 0;
+  let currentRound = 1;
+  const maxRounds = 3;
+  let timeLeft = 180; // 3 menit
+  const gapPoint = 60; // threshold sensor
+  let playerSide = null; // merah atau biru
+
+  const timeDisplay = document.getElementById('time');
+  const scoreRedDisplay = document.getElementById('scoreRed');
+  const scoreBlueDisplay = document.getElementById('scoreBlue');
+  const roundDisplay = document.getElementById('round');
+  const pointRedSound = document.getElementById('pointRedSound');
+  const pointBlueSound = document.getElementById('pointBlueSound');
+  const sideSelectionDiv = document.getElementById('sideSelection');
+
+  // ====== Pilih sisi ======
+  function chooseSide(side) {
+    playerSide = side;
+    sideSelectionDiv.style.display = 'none';
+    alert(`Anda memilih sisi ${side.toUpperCase()}`);
+    startTimer();
+  }
+
+  // ====== Timer ======
+  function startTimer() {
+    const timer = setInterval(() => {
+      if(timeLeft <= 0) {
+        clearInterval(timer);
+        nextRound();
+        return;
+      }
+      timeLeft--;
+      const minutes = String(Math.floor(timeLeft/60)).padStart(2,'0');
+      const seconds = String(timeLeft%60).padStart(2,'0');
+      timeDisplay.textContent = `${minutes}:${seconds}`;
+      updateFirebase();
+    }, 1000);
+  }
+
+  // ====== Round ======
+  function nextRound() {
+    if(currentRound < maxRounds) {
+      currentRound++;
+      roundDisplay.textContent = currentRound;
+      timeLeft = 180;
+      startTimer();
+    } else {
+      alert('Pertandingan selesai!');
+    }
+  }
+
+  // ====== Update Firebase ======
+  function updateFirebase() {
+    db.ref('game').set({
+      scoreRed: scoreRed,
+      scoreBlue: scoreBlue,
+      round: currentRound,
+      timeLeft: timeLeft
+    });
+  }
+
+  // ====== Sensor ======
+  window.addEventListener('devicemotion', (event) => {
+    if(!playerSide) return; // belum pilih sisi
+
+    const acc = event.accelerationIncludingGravity;
+    const totalAcc = Math.sqrt(acc.x**2 + acc.y**2 + acc.z**2);
+
+    if(totalAcc > gapPoint) {
+      const opponentSide = playerSide === 'red' ? 'blue' : 'red';
+
+      if(opponentSide === 'red') {
+        scoreRed += 2;
+        scoreRedDisplay.textContent = scoreRed;
+        pointRedSound.play();
+      } else {
+        scoreBlue += 2;
+        scoreBlueDisplay.textContent = scoreBlue;
+        pointBlueSound.play();
+      }
+      updateFirebase();
+    }
+  });
+
+  // ====== Sinkronisasi Realtime ======
+  db.ref('game').on('value', (snapshot) => {
+    const data = snapshot.val();
+    if(data) {
+      scoreRedDisplay.textContent = data.scoreRed;
+      scoreBlueDisplay.textContent = data.scoreBlue;
+      roundDisplay.textContent = data.round;
+      const minutes = String(Math.floor(data.timeLeft/60)).padStart(2,'0');
+      const seconds = String(data.timeLeft%60).padStart(2,'0');
+      timeDisplay.textContent = `${minutes}:${seconds}`;
+    }
+  });
+</script>
+
+</body>
+</html>
